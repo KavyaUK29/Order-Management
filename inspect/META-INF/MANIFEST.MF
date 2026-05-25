@@ -1,0 +1,31 @@
+manifest-Version: 1.0
+Created-By: SAP Application Archive Builder 1.2.34
+
+Name: OrderService-srv/data.zip
+MTA-Module: OrderService-srv
+Content-Type: application/zip
+
+
+Name: OrderService-db-deployer/data.zip
+MTA-Module: OrderService-db-deployer
+Content-Type: application/zip
+
+
+Name: OrderService/data.zip
+MTA-Module: OrderService
+Content-Type: application/zip
+
+
+Name: OrderService-app-deployer/app/data.zip
+MTA-Module: OrderService-app-deployer
+Content-Type: application/zip
+
+
+Name: xs-security.json
+MTA-Resource: OrderService-auth
+Content-Type: application/json
+
+
+Name: META-INF/mtad.yaml
+Content-Type: text/plain
+

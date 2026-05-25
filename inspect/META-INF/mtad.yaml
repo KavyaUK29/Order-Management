@@ -1,0 +1,195 @@
+_schema-version: 3.3.0
+ID: OrderService
+description: A simple CAP project.
+version: 1.0.0
+modules:
+- name: OrderService-srv
+  type: javascript.nodejs
+  path: OrderService-srv
+  requires:
+  - name: OrderService-auth
+  - name: OrderService-db
+  - name: OrderService-destination
+  provides:
+  - name: srv-api
+    properties:
+      srv-url: ${default-url}
+  parameters:
+    buildpack: nodejs_buildpack
+    instances: 1
+- name: OrderService-db-deployer
+  type: com.sap.xs.hdi
+  path: OrderService-db-deployer
+  requires:
+  - name: OrderService-db
+  parameters:
+    buildpack: nodejs_buildpack
+- name: OrderService
+  type: javascript.nodejs
+  path: OrderService
+  requires:
+  - name: srv-api
+    group: destinations
+    properties:
+      forwardAuthToken: true
+      name: srv-api
+      url: ~{srv-url}
+  - name: OrderService-auth
+  - name: OrderService-html5-runtime
+  provides:
+  - name: app-api
+    properties:
+      app-protocol: ${protocol}
+      app-uri: ${default-uri}
+  parameters:
+    disk-quota: 256M
+    keep-existing-routes: true
+    memory: 256M
+- name: OrderService-app-deployer
+  type: com.sap.application.content
+  path: OrderService-app-deployer
+  requires:
+  - name: OrderService-auth
+  - name: srv-api
+  - name: OrderService-html5-repo-host
+    parameters:
+      config:
+        HTML5Runtime_enabled: true
+      content-target: true
+  parameters:
+    config:
+      destinations:
+      - Authentication: NoAuthentication
+        HTML5.DynamicDestination: true
+        HTML5.ForwardAuthToken: true
+        Name: srv-api
+        ProxyType: Internet
+        Type: HTTP
+        URL: ~{srv-api/srv-url}
+- name: OrderService-destinations
+  type: com.sap.application.content
+  requires:
+  - name: OrderService-auth
+    parameters:
+      service-key:
+        name: OrderService-auth-key
+  - name: OrderService-html5-repo-host
+    parameters:
+      service-key:
+        name: OrderService-html5-repo-host-key
+  - name: srv-api
+  - name: OrderService-destination
+    parameters:
+      content-target: true
+  parameters:
+    content:
+      instance:
+        destinations:
+        - Name: OrderService-html5-repository
+          ServiceInstanceName: OrderService-html5-repo-host
+          ServiceKeyName: OrderService-html5-repo-host-key
+          sap.cloud.service: OrderService.service
+        - Authentication: OAuth2UserTokenExchange
+          Name: OrderService-auth
+          ServiceInstanceName: OrderService-auth
+          ServiceKeyName: OrderService-auth-key
+          sap.cloud.service: OrderService.service
+        existing_destinations_policy: update
+resources:
+- name: OrderService-auth
+  type: org.cloudfoundry.managed-service
+  parameters:
+    config:
+      oauth2-configuration:
+        credential-types:
+        - binding-secret
+        - x509
+        redirect-uris:
+        - https://*~{app-api/app-uri}/**
+      role-collections:
+      - description: generated
+        name: PO.Write (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.PO.Write
+      - description: generated
+        name: Buyer (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.Buyer
+      - description: generated
+        name: Administrator (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.Administrator
+      - description: generated
+        name: PO.Approve (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.PO.Approve
+      - description: generated
+        name: Admin.All (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.Admin.All
+      - description: generated
+        name: PR.Read (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.PR.Read
+      - description: generated
+        name: Requester (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.Requester
+      - description: generated
+        name: Approver (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.Approver
+      - description: generated
+        name: PR.Write (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.PR.Write
+      - description: generated
+        name: PR.Approve (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.PR.Approve
+      - description: generated
+        name: PO.Read (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.PO.Read
+      - description: generated
+        name: GR.Create (OrderService ${org}-${space})
+        role-template-references:
+        - $XSAPPNAME.GR.Create
+      tenant-mode: dedicated
+      xsappname: OrderService-${org}-${space}
+    path: ./xs-security.json
+    service: xsuaa
+    service-plan: application
+  requires:
+  - name: app-api
+- name: OrderService-db
+  type: com.sap.xs.hdi-container
+  parameters:
+    service: hana
+    service-plan: hdi-shared
+- name: OrderService-destination
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: destination
+    service-plan: lite
+  requires:
+  - name: srv-api
+- name: OrderService-html5-repo-host
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: html5-apps-repo
+    service-plan: app-host
+- name: OrderService-html5-runtime
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: html5-apps-repo
+    service-plan: app-runtime
+parameters:
+  deploy_mode: html5-repo
+  enable-parallel-deployments: true
+build-parameters:
+  before-all:
+  - builder: custom
+    commands:
+    - npm ci
+    - npx cds build --production

@@ -1,0 +1,222 @@
+_schema-version: 3.3.0
+ID: OrderService
+version: 1.0.0
+description: "A simple CAP project."
+parameters:
+  enable-parallel-deployments: true
+  deploy_mode: html5-repo
+build-parameters:
+  before-all:
+    - builder: custom
+      commands:
+        - npm ci
+        - npx cds build --production
+modules:
+  - name: OrderService-srv
+    type: nodejs
+    path: gen/srv
+    parameters:
+      instances: 1
+      buildpack: nodejs_buildpack
+    build-parameters:
+      builder: npm-ci
+    provides:
+      - name: srv-api # required by consumers of CAP services (e.g. approuter)
+        properties:
+          srv-url: ${default-url}
+    requires:
+      - name: OrderService-auth
+      - name: OrderService-db
+      - name: OrderService-destination
+
+  - name: OrderService-db-deployer
+    type: hdb
+    path: gen/db
+    parameters:
+      buildpack: nodejs_buildpack
+    requires:
+      - name: OrderService-db
+  - name: OrderService
+    type: approuter.nodejs
+    path: app/router
+    parameters:
+      keep-existing-routes: true
+      disk-quota: 256M
+      memory: 256M
+    requires:
+      - name: srv-api
+        group: destinations
+        properties:
+          name: srv-api # must be used in xs-app.json as well
+          url: ~{srv-url}
+          forwardAuthToken: true
+      - name: OrderService-auth
+      - name: OrderService-html5-runtime
+      - name: OrderService-destination
+    provides:
+      - name: app-api
+        properties:
+          app-protocol: ${protocol}
+          app-uri: ${default-uri}
+
+  - name: OrderService-app-deployer
+    type: com.sap.application.content
+    path: gen
+    build-parameters:
+      build-result: app/
+      requires:
+        - name: OrderServiceapprove
+          artifacts:
+            - approve.zip
+          target-path: app/
+        - name: OrderServiceproject1
+          artifacts:
+            - project1.zip
+          target-path: app/
+        - name: OrderServicerequesterportal
+          artifacts:
+            - requesterportal.zip
+          target-path: app/
+    requires:
+      - name: OrderService-auth
+      - name: srv-api
+      - name: OrderService-html5-repo-host
+        parameters:
+          content-target: true
+          config:
+            HTML5Runtime_enabled: true
+    parameters:
+      config:
+        destinations:
+          - Name: srv-api
+            URL: ~{srv-api/srv-url}
+            Authentication: NoAuthentication
+            Type: HTTP
+            ProxyType: Internet
+            HTML5.ForwardAuthToken: true
+            HTML5.DynamicDestination: true
+
+  - name: OrderServiceapprove
+    type: html5
+    path: app/approve
+    build-parameters:
+      build-result: dist
+      builder: custom
+      commands:
+        - npm ci
+        - npm run build
+      supported-platforms:
+        []
+  - name: OrderServiceproject1
+    type: html5
+    path: app/project1
+    build-parameters:
+      build-result: dist
+      builder: custom
+      commands:
+        - npm ci
+        - npm run build
+      supported-platforms:
+        []
+  - name: OrderServicerequesterportal
+    type: html5
+    path: app/requesterportal
+    build-parameters:
+      build-result: dist
+      builder: custom
+      commands:
+        - npm ci
+        - npm run build
+      supported-platforms:
+        []
+
+  - name: OrderService-destinations
+    type: com.sap.application.content
+    requires:
+      - name: OrderService-auth
+        parameters:
+          service-key:
+            name: OrderService-auth-key
+      - name: OrderService-html5-repo-host
+        parameters:
+          service-key:
+            name: OrderService-html5-repo-host-key
+      - name: srv-api
+      - name: OrderService-destination
+        parameters:
+          content-target: true
+    build-parameters:
+      no-source: true
+    parameters:
+      content:
+        instance:
+          existing_destinations_policy: update
+          destinations:
+            - Name: OrderService-html5-repository
+              ServiceInstanceName: OrderService-html5-repo-host
+              ServiceKeyName: OrderService-html5-repo-host-key
+              sap.cloud.service: OrderService.service
+            - Name: OrderService-auth
+              Authentication: OAuth2UserTokenExchange
+              ServiceInstanceName: OrderService-auth
+              ServiceKeyName: OrderService-auth-key
+              sap.cloud.service: OrderService.service
+
+resources:
+  - name: OrderService-auth
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: xsuaa
+      service-plan: application
+      path: ./xs-security.json
+      config:
+        xsappname: OrderService-${org}-${space}
+        tenant-mode: dedicated
+        oauth2-configuration:
+          credential-types:
+            - "binding-secret"
+            - "x509"
+          redirect-uris:
+            - https://*~{app-api/app-uri}/**
+        role-collections:
+          - name: 'Buyer (OrderService ${org}-${space})'
+            description: 'generated'
+            role-template-references:
+              - '$XSAPPNAME.Buyer'
+          - name: 'Administrator (OrderService ${org}-${space})'
+            description: 'generated'
+            role-template-references:
+              - '$XSAPPNAME.Administrator'
+          - name: 'Requester (OrderService ${org}-${space})'
+            description: 'generated'
+            role-template-references:
+              - '$XSAPPNAME.Requester'
+          - name: 'Approver (OrderService ${org}-${space})'
+            description: 'generated'
+            role-template-references:
+              - '$XSAPPNAME.Approver'
+    requires:
+      - name: app-api
+  - name: OrderService-db
+    type: com.sap.xs.hdi-container
+    parameters:
+      service: hana
+      service-plan: hdi-shared
+  - name: OrderService-destination
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: destination
+      service-plan: lite
+    requires:
+      - name: srv-api
+
+  - name: OrderService-html5-repo-host
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: html5-apps-repo
+      service-plan: app-host
+  - name: OrderService-html5-runtime
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: html5-apps-repo
+      service-plan: app-runtime

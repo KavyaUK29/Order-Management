@@ -1,0 +1,108 @@
+{
+  "name": "OrderService",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@cap-js/hana": "^2",
+    "@sap/cds": "^9",
+    "@sap/xsenv": "^6.2.1",
+    "@sap/xssec": "^4.13.0",
+    "better-sqlite3": "^12.10.0",
+    "sqlite": "^5.1.1"
+  },
+  "devDependencies": {
+    "@cap-js/sqlite": "^2.4",
+    "@sap/cds-dk": "^9",
+    "cds-plugin-ui5": "^0.13.0",
+    "mbt": "^1.2.29",
+    "rimraf": "^5.0.5"
+  },
+  "scripts": {
+    "start": "cds-serve",
+    "watch-requesterportal": "cds watch --open requesterportal/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "watch-approvaldashbord": "cds watch --open approvaldashbord/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "watch-approvaldashbords1": "cds watch --open approvaldashbords1/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "watch-project1": "cds watch --open project1/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "watch-approve": "cds watch --open approve/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "watch-approver": "cds watch --open approver/index.html?sap-ui-xx-viewCache=false --livereload false",
+    "undeploy": "cf undeploy OrderService --delete-services --delete-service-keys --delete-service-brokers",
+    "build": "rimraf resources mta_archives && mbt build --mtar archive",
+    "deploy": "cf deploy mta_archives/archive.mtar --retries 1"
+  },
+  "workspaces": [
+    "app/*"
+  ],
+  "sapux": [
+    "app/requesterportal",
+    "app/approvaldashbord",
+    "app/approvaldashbords1",
+    "app/project1",
+    "app/approve",
+    "app/approver"
+  ],
+  "cds": {
+    "server": {
+      "index": true
+    },
+    "requires": {
+      "[development]": {
+      "auth": {
+        
+        "kind": "mocked",
+        "users": {
+          "requester": {
+            "password": "requester",
+            "roles": [
+              "Requester"
+            ]
+          },
+          "approver": {
+            "password": "approver",
+            "roles": [
+              "Approver"
+            ],
+            "attr": {
+              "AuthorizationLimit": 1000000
+            }
+          },
+          "buyer": {
+            "password": "buyer",
+            "roles": [
+              "Buyer"
+            ],
+            "attr": {
+              "AuthorizationLimit": 5000000
+            }
+          },
+          "admin": {
+            "password": "admin",
+            "roles": [
+              "Administrator"
+            ],
+            "attr": {
+              "AuthorizationLimit": 99999999
+            }
+          }
+        }
+      }
+      },
+      "db": {
+        "kind": "hana",
+        "[development]": {
+          "kind": "sqlite",
+          "credentials": {
+            "url": ":memory:"
+          }
+        }
+      },
+      "destinations": true,
+      "html5-repo": true,
+      "workzone": true,
+      "[production]": {
+        "auth": {
+          "kind": "xsuaa"
+        }
+      }
+    }
+  }
+}
